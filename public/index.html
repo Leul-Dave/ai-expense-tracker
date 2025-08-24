@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expense Tracker</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: #000000;
+            color: #ffffff;
+            line-height: 1.4;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            position: relative;
+        }
+
+        /* Page Container for Slide Effect */
+        .page-container {
+            position: relative;
+            width: 100%;
+            height: 500px;
+            overflow: hidden;
+        }
+
+        .page {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transition: all 0.5s ease-in-out;
+        }
+
+        .page.front {
+            z-index: 2;
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .page.back {
+            z-index: 1;
+            transform: translateX(0);
+            opacity: 0;
+        }
+
+        .page-container.slide .page.front {
+            transform: translateX(-20px);
+            opacity: 0;
+        }
+
+        .page-container.slide .page.back {
+            transform: translateX(0);
+            opacity: 1;
+            z-index: 2;
+        }
+
+        h1 {
+            text-align: center;
+            font-weight: 700;
+            font-size: 2.5em;
+            margin-bottom: 60px;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+        }
+
+        h2 {
+            font-weight: 500;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        /* Navigation */
+        .nav-container {
+            display: flex;
+            justify-content: center;
+            gap: 2px;
+            margin-bottom: 40px;
+        }
+
+        .nav-btn {
+            background: #ffffff;
+            color: #000000;
+            padding: 15px 30px;
+            border: none;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .nav-btn:first-child {
+            border-radius: 4px 0 0 4px;
+        }
+
+        .nav-btn:last-child {
+            border-radius: 0 4px 4px 0;
+        }
+
+        .nav-btn.active {
+            background: #000000;
+            color: #ffffff;
+            border: 2px solid #ffffff;
+        }
+
+        .nav-btn:hover:not(.active) {
+            background: #f0f0f0;
+        }
+
+        /* Forms and Containers */
+        .expense-form,
+        .records-section {
+            background: #000000;
+            border: 2px solid #ffffff;
+            padding: 40px;
+            margin-bottom: 20px;
+            min-height: 400px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .form-group {
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: 500;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 20px;
+            background: #000000;
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            font-size: 16px;
+            font-family: 'JetBrains Mono', monospace;
+            resize: vertical;
+            min-height: 120px;
+            transition: all 0.2s ease;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #ffffff;
+            box-shadow: inset 0 0 0 2px #ffffff;
+        }
+
+        textarea::placeholder {
+            color: #666666;
+        }
+
+        .submit-btn {
+            background: #ffffff;
+            color: #000000;
+            padding: 15px 40px;
+            border: none;
+            font-size: 14px;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+        }
+
+        .submit-btn:hover {
+            background: #f0f0f0;
+        }
+
+        .submit-btn:disabled {
+            background: #333333;
+            color: #666666;
+            cursor: not-allowed;
+        }
+
+        /* Custom Loading Animation */
+        .loading {
+            display: none;
+            margin-left: 20px;
+            position: relative;
+            width: 80px;
+            height: 40px;
+        }
+
+        .loading-blocks {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+        }
+
+        .loading-block {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #ffffff;
+            animation: moveBlocks 2s linear infinite;
+        }
+
+        .loading-block:nth-child(1) { animation-delay: 0s; }
+        .loading-block:nth-child(2) { animation-delay: 0.4s; }
+        .loading-block:nth-child(3) { animation-delay: 0.8s; }
+        .loading-block:nth-child(4) { animation-delay: 1.2s; }
+        .loading-block:nth-child(5) { animation-delay: 1.6s; }
+
+        @keyframes moveBlocks {
+            0% { top: 0; left: 0; }
+            25% { top: 0; left: calc(100% - 8px); }
+            50% { top: calc(100% - 8px); left: calc(100% - 8px); }
+            75% { top: calc(100% - 8px); left: 0; }
+            100% { top: 0; left: 0; }
+        }
+
+        .message {
+            padding: 20px;
+            margin: 20px 0;
+            border: 2px solid;
+            display: none;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .success {
+            background: #000000;
+            color: #ffffff;
+            border-color: #ffffff;
+        }
+
+        .error {
+            background: #000000;
+            color: #ffffff;
+            border-color: #ffffff;
+        }
+
+        .records-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 40px;
+        }
+
+        .refresh-btn {
+            background: #ffffff;
+            color: #000000;
+            padding: 10px 20px;
+            border: none;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .refresh-btn:hover {
+            background: #f0f0f0;
+        }
+
+        .expenses-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background: #000000;
+        }
+
+        .expenses-table th,
+        .expenses-table td {
+            padding: 15px;
+            text-align: left;
+            border: 1px solid #ffffff;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .expenses-table th {
+            background: #ffffff;
+            color: #000000;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-size: 12px;
+        }
+
+        .expenses-table tr:hover {
+            background: #111111;
+        }
+
+        .expense-type {
+            padding: 4px 8px;
+            background: #ffffff;
+            color: #000000;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .amount {
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .no-records {
+            text-align: center;
+            color: #666666;
+            padding: 60px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 2px;
+            margin-bottom: 40px;
+        }
+
+        .stat-card {
+            background: #000000;
+            border: 2px solid #ffffff;
+            padding: 30px;
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+
+        .stat-card:hover {
+            background: #111111;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 10px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>EXPENSE TRACKER</h1>
+        
+        <!-- Navigation -->
+        <div class="nav-container">
+            <button class="nav-btn active" id="inputPageBtn" onclick="switchPage('input')">
+                INPUT
+            </button>
+            <button class="nav-btn" id="recordsPageBtn" onclick="switchPage('records')">
+                RECORDS
+            </button>
+        </div>
+
+        <!-- Page Container with Card Flip Effect -->
+        <div class="page-container" id="pageContainer">
+            
+            <!-- Input Page (Front) -->
+            <div class="page front" id="inputPage">
+                <div class="expense-form">
+                    <h2>ADD EXPENSE</h2>
+                    
+                    <form id="expenseForm">
+                        <div class="form-group">
+                            <label for="message">DESCRIPTION</label>
+                            <textarea 
+                                id="message" 
+                                name="message" 
+                                placeholder="Describe your expense..."
+                                required
+                            ></textarea>
+                        </div>
+                        
+                        <button type="submit" class="submit-btn" id="submitBtn">
+                            PROCESS
+                        </button>
+                        <div class="loading" id="loading">
+                            <div class="loading-blocks">
+                                <div class="loading-block"></div>
+                                <div class="loading-block"></div>
+                                <div class="loading-block"></div>
+                                <div class="loading-block"></div>
+                                <div class="loading-block"></div>
+                            </div>
+                        </div>
+                    </form>
+                    
+                    <div class="message success" id="successMessage"></div>
+                    <div class="message error" id="errorMessage"></div>
+                </div>
+            </div>
+
+            <!-- Records Page (Back) -->
+            <div class="page back" id="recordsPage">
+                <div class="records-section">
+                    <div class="records-header">
+                        <h2>RECORDS</h2>
+                        <div>
+                            <button class="refresh-btn" onclick="processWithAI()" style="margin-right: 10px;">AI PROCESS</button>
+                            <button class="refresh-btn" onclick="loadExpenses()" style="margin-right: 10px;">REFRESH</button>
+                            <button class="refresh-btn" onclick="logout()">LOGOUT</button>
+                        </div>
+                    </div>
+
+                    <div class="stats" id="stats"></div>
+                    
+                    <div id="expensesContainer">
+                        <div class="no-records">NO DATA</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let expenses = [];
+        let currentPage = 'input';
+        let currentUser = null;
+
+        // DOM elements
+        const form = document.getElementById('expenseForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const loading = document.getElementById('loading');
+        const successMessage = document.getElementById('successMessage');
+        const errorMessage = document.getElementById('errorMessage');
+        const expensesContainer = document.getElementById('expensesContainer');
+        const statsContainer = document.getElementById('stats');
+        const pageContainer = document.getElementById('pageContainer');
+        const inputPageBtn = document.getElementById('inputPageBtn');
+        const recordsPageBtn = document.getElementById('recordsPageBtn');
+
+        // Check authentication on page load
+        function checkAuth() {
+            const username = localStorage.getItem('username');
+            const userId = localStorage.getItem('userId');
+            
+            if (!username || !userId) {
+                window.location.href = '/login';
+                return false;
+            }
+            
+            currentUser = { username, userId: parseInt(userId) };
+            return true;
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            if (checkAuth()) {
+                updateUserDisplay();
+                loadExpenses();
+            }
+        });
+
+        // Update user display
+        function updateUserDisplay() {
+            const title = document.querySelector('h1');
+            if (title && currentUser) {
+                title.textContent = `EXPENSE TRACKER - ${currentUser.username.toUpperCase()}`;
+            }
+        }
+
+        // Page switching with slide effect
+        function switchPage(page) {
+            if (currentPage === page) return;
+            
+            currentPage = page;
+            
+            // Update navigation buttons
+            inputPageBtn.classList.toggle('active', page === 'input');
+            recordsPageBtn.classList.toggle('active', page === 'records');
+            
+            // Slide the container
+            pageContainer.classList.toggle('slide', page === 'records');
+            
+            // Load expenses when switching to records page
+            if (page === 'records') {
+                setTimeout(() => loadExpenses(), 300); // Wait for slide animation
+            }
+        }
+
+        // Form submission with improved error handling
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const message = document.getElementById('message').value.trim();
+            if (!message) return;
+
+            // UI state
+            submitBtn.disabled = true;
+            loading.style.display = 'inline-block';
+            hideMessages();
+
+            try {
+                // Add timeout for network requests
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+                
+                const response = await fetch('/api/expenses', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ 
+                        message,
+                        username: currentUser.username 
+                    }),
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                // Check if response is ok first
+                if (!response.ok) {
+                    // Try to get error message from response
+                    let errorMessage = 'Server error occurred';
+                    try {
+                        const errorData = await response.json();
+                        errorMessage = errorData.error || errorMessage;
+                    } catch (jsonError) {
+                        // If JSON parsing fails, use status-based message
+                        if (response.status === 401) {
+                            errorMessage = 'API Authentication Error: Please check your OpenAI API key in the .env file';
+                        } else if (response.status === 429) {
+                            errorMessage = 'API Rate Limit: Please wait a moment and try again';
+                        } else if (response.status >= 500) {
+                            errorMessage = 'Server Error: The neural network is experiencing issues';
+                        }
+                    }
+                    
+                    showErrorMessage('ERROR: ' + errorMessage);
+                    return;
+                }
+                
+                // Parse successful response
+                let data;
+                try {
+                    data = await response.json();
+                } catch (jsonError) {
+                    showErrorMessage('ERROR: Invalid response from server');
+                    return;
+                }
+
+                showSuccessMessage(`RECORDED: $${data.amount} - ${data.description}`);
+                form.reset();
+                loadExpenses(); // Refresh the list
+                
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    showErrorMessage('ERROR: Request timeout');
+                } else if (error.message.includes('fetch') || error.message.includes('Failed to fetch')) {
+                    showErrorMessage('ERROR: Connection failed');
+                } else {
+                    showErrorMessage('ERROR: ' + error.message);
+                }
+                console.error('Error:', error);
+            } finally {
+                submitBtn.disabled = false;
+                loading.style.display = 'none';
+            }
+        });
+
+        // Load expenses from server with better error handling
+        async function loadExpenses() {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+                
+                const response = await fetch(`/api/expenses?username=${encodeURIComponent(currentUser.username)}`, {
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    expensesContainer.innerHTML = '<div class="no-records">FAILED TO LOAD</div>';
+                    return;
+                }
+                
+                let data;
+                try {
+                    data = await response.json();
+                } catch (jsonError) {
+                    expensesContainer.innerHTML = '<div class="no-records">INVALID DATA</div>';
+                    return;
+                }
+
+                expenses = data;
+                renderExpenses();
+                renderStats();
+                
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    expensesContainer.innerHTML = '<div class="no-records">TIMEOUT</div>';
+                } else {
+                    expensesContainer.innerHTML = '<div class="no-records">CONNECTION ERROR</div>';
+                }
+                console.error('Error loading expenses:', error);
+            }
+        }
+
+        // Render expenses table
+        function renderExpenses() {
+            if (expenses.length === 0) {
+                expensesContainer.innerHTML = '<div class="no-records">NO EXPENSES</div>';
+                return;
+            }
+
+            const table = `
+                <table class="expenses-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${expenses.map(expense => `
+                            <tr>
+                                <td>${formatDate(expense.date)}</td>
+                                <td>
+                                    <span class="expense-type ${expense.expense_type}">
+                                        ${expense.expense_type}
+                                    </span>
+                                </td>
+                                <td class="amount">$${expense.amount.toFixed(2)}</td>
+                                <td>${expense.description}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+
+            expensesContainer.innerHTML = table;
+        }
+
+        // Render statistics
+        function renderStats() {
+            if (expenses.length === 0) {
+                statsContainer.innerHTML = '';
+                return;
+            }
+
+            const totalAmount = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+            const categoryTotals = expenses.reduce((acc, expense) => {
+                acc[expense.expense_type] = (acc[expense.expense_type] || 0) + expense.amount;
+                return acc;
+            }, {});
+
+            const topCategory = Object.keys(categoryTotals).reduce((a, b) => 
+                categoryTotals[a] > categoryTotals[b] ? a : b
+            );
+
+            const statsHTML = `
+                <div class="stat-card">
+                    <div class="stat-value">$${totalAmount.toFixed(2)}</div>
+                    <div class="stat-label">Total Spent</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${expenses.length}</div>
+                    <div class="stat-label">Total Expenses</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">$${(totalAmount / expenses.length).toFixed(2)}</div>
+                    <div class="stat-label">Average per Expense</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${topCategory}</div>
+                    <div class="stat-label">Top Category</div>
+                </div>
+            `;
+
+            statsContainer.innerHTML = statsHTML;
+        }
+
+        // Utility functions
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric'
+            });
+        }
+
+        function showSuccessMessage(message) {
+            successMessage.textContent = message;
+            successMessage.style.display = 'block';
+            setTimeout(() => {
+                successMessage.style.display = 'none';
+            }, 5000);
+        }
+
+        function showErrorMessage(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = 'block';
+            setTimeout(() => {
+                errorMessage.style.display = 'none';
+            }, 5000);
+        }
+
+        function hideMessages() {
+            successMessage.style.display = 'none';
+            errorMessage.style.display = 'none';
+        }
+
+        // Logout function
+        function logout() {
+            localStorage.removeItem('username');
+            localStorage.removeItem('userId');
+            window.location.href = '/login';
+        }
+
+        // Process CSV with AI
+        async function processWithAI() {
+            try {
+                const response = await fetch('/api/process-csv', {
+                    method: 'POST'
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    alert(`AI Processing Complete: ${data.message}`);
+                    loadExpenses(); // Refresh the list
+                } else {
+                    alert('Error: ' + (data.error || 'Processing failed'));
+                }
+            } catch (error) {
+                alert('Error: Failed to process with AI');
+                console.error('AI processing error:', error);
+            }
+        }
+    </script>
+</body>
+</html>

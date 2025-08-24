@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Debug Tool</title>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000;
+            color: #0f0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #0f0;
+            text-align: center;
+            border-bottom: 2px solid #0f0;
+            padding-bottom: 10px;
+        }
+        .test-form {
+            background: #111;
+            border: 2px solid #0f0;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        input, textarea, button {
+            width: 100%;
+            background: #000;
+            color: #0f0;
+            border: 1px solid #0f0;
+            padding: 10px;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+        }
+        button {
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #0f0;
+            color: #000;
+        }
+        .result {
+            background: #111;
+            border: 2px solid #0f0;
+            padding: 20px;
+            margin: 20px 0;
+            white-space: pre-wrap;
+        }
+        .success {
+            border-color: #0f0;
+        }
+        .error {
+            border-color: #f00;
+            color: #f00;
+        }
+        .quick-tests {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .quick-test {
+            background: #222;
+            border: 1px solid #0f0;
+            padding: 10px;
+            cursor: pointer;
+            text-align: center;
+        }
+        .quick-test:hover {
+            background: #0f0;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI INTEGRATION DEBUG TOOL</h1>
+        
+        <div class="test-form">
+            <h3>Test AI Parsing</h3>
+            <textarea id="testMessage" placeholder="Enter expense message to test..." rows="3">I spent $15.50 on lunch at McDonald's</textarea>
+            <button onclick="testAI()">TEST AI PARSING</button>
+            <button onclick="testNormalAPI()">TEST NORMAL API</button>
+        </div>
+
+        <div class="quick-tests">
+            <div class="quick-test" onclick="setTestMessage('I spent $15.50 on lunch at McDonald\'s')">Lunch Test</div>
+            <div class="quick-test" onclick="setTestMessage('Netflix subscription 12.99')">Subscription Test</div>
+            <div class="quick-test" onclick="setTestMessage('Uber ride cost me 8 bucks')">Transport Test</div>
+            <div class="quick-test" onclick="setTestMessage('Movie tickets were 25')">Leisure Test</div>
+            <div class="quick-test" onclick="setTestMessage('Bought groceries for 45 dollars')">Groceries Test</div>
+            <div class="quick-test" onclick="setTestMessage('Random expense without amount')">No Amount Test</div>
+        </div>
+
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        function setTestMessage(message) {
+            document.getElementById('testMessage').value = message;
+        }
+
+        async function testAI() {
+            const message = document.getElementById('testMessage').value.trim();
+            if (!message) {
+                alert('Please enter a message to test');
+                return;
+            }
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Testing AI parsing...';
+
+            try {
+                const response = await fetch('/api/debug-ai', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    resultDiv.className = 'result success';
+                    resultDiv.textContent = `✅ AI PARSING SUCCESS
+
+Input: "${data.input}"
+
+AI Result:
+- Date: ${data.aiResult.date}
+- Category: ${data.aiResult.expense_type}
+- Amount: $${data.aiResult.amount}
+- Description: ${data.aiResult.description}
+
+Timestamp: ${data.timestamp}`;
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ AI PARSING FAILED
+
+Input: "${data.input}"
+Error: ${data.error}
+
+Timestamp: ${data.timestamp}`;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = `❌ NETWORK ERROR
+
+Error: ${error.message}`;
+            }
+        }
+
+        async function testNormalAPI() {
+            const message = document.getElementById('testMessage').value.trim();
+            if (!message) {
+                alert('Please enter a message to test');
+                return;
+            }
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            resultDiv.textContent = 'Testing normal API...';
+
+            try {
+                const response = await fetch('/api/expenses', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    resultDiv.className = 'result success';
+                    resultDiv.textContent = `✅ NORMAL API SUCCESS
+
+Input: "${message}"
+
+Result:
+- ID: ${data.id}
+- Date: ${data.date}
+- Category: ${data.expense_type}
+- Amount: $${data.amount}
+- Description: ${data.description}
+- Message: ${data.message}`;
+                } else {
+                    const errorData = await response.json();
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = `❌ NORMAL API FAILED
+
+Input: "${message}"
+Status: ${response.status}
+Error: ${errorData.error}`;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.textContent = `❌ NETWORK ERROR
+
+Error: ${error.message}`;
+            }
+        }
+    </script>
+</body>
+</html>
