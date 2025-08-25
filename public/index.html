@@ -459,22 +459,39 @@
         const recordsPageBtn = document.getElementById('recordsPageBtn');
 
         // Check authentication on page load
-        function checkAuth() {
-            const username = localStorage.getItem('username');
-            const userId = localStorage.getItem('userId');
-            
-            if (!username || !userId) {
-                window.location.href = '/login';
+        async function checkAuth() {
+            try {
+                // First check server-side authentication (Google OAuth)
+                const response = await fetch('/api/auth/status');
+                const authData = await response.json();
+                
+                if (authData.authenticated) {
+                    currentUser = authData.user;
+                    return true;
+                }
+                
+                // Fallback to localStorage for simple username auth
+                const username = localStorage.getItem('username');
+                const userId = localStorage.getItem('userId');
+                
+                if (username && userId) {
+                    currentUser = { username, userId: parseInt(userId) };
+                    return true;
+                }
+                
+                // No authentication found, redirect to login
+                window.location.href = '/login.html';
+                return false;
+            } catch (error) {
+                console.error('Auth check failed:', error);
+                window.location.href = '/login.html';
                 return false;
             }
-            
-            currentUser = { username, userId: parseInt(userId) };
-            return true;
         }
 
         // Initialize
-        document.addEventListener('DOMContentLoaded', function() {
-            if (checkAuth()) {
+        document.addEventListener('DOMContentLoaded', async function() {
+            if (await checkAuth()) {
                 updateUserDisplay();
                 loadExpenses();
             }
@@ -484,7 +501,20 @@
         function updateUserDisplay() {
             const title = document.querySelector('h1');
             if (title && currentUser) {
-                title.textContent = `EXPENSE TRACKER - ${currentUser.username.toUpperCase()}`;
+                let displayText = `EXPENSE TRACKER - ${currentUser.username.toUpperCase()}`;
+                
+                // Add avatar for Google users
+                if (currentUser.avatar) {
+                    const avatarImg = document.createElement('img');
+                    avatarImg.src = currentUser.avatar;
+                    avatarImg.style.cssText = 'width: 40px; height: 40px; border-radius: 50%; margin-left: 20px; vertical-align: middle; border: 2px solid #ffffff;';
+                    avatarImg.alt = 'User Avatar';
+                    
+                    title.innerHTML = displayText;
+                    title.appendChild(avatarImg);
+                } else {
+                    title.textContent = displayText;
+                }
             }
         }
 
@@ -530,9 +560,9 @@
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        message,
-                        username: currentUser.username 
+                        message
                     }),
+                    credentials: 'include', // Include cookies for session
                     signal: controller.signal
                 });
                 
@@ -594,8 +624,9 @@
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
                 
-                const response = await fetch(`/api/expenses?username=${encodeURIComponent(currentUser.username)}`, {
-                    signal: controller.signal
+                const response = await fetch('/api/expenses', {
+                    signal: controller.signal,
+                    credentials: 'include' // Include cookies for session
                 });
                 
                 clearTimeout(timeoutId);
@@ -735,10 +766,20 @@
         }
 
         // Logout function
-        function logout() {
+        async function logout() {
+            try {
+                // Try to logout from server (Google OAuth)
+                await fetch('/api/auth/logout', { method: 'POST' });
+            } catch (error) {
+                console.error('Server logout failed:', error);
+            }
+            
+            // Clear localStorage (fallback auth)
             localStorage.removeItem('username');
             localStorage.removeItem('userId');
-            window.location.href = '/login';
+            
+            // Redirect to login
+            window.location.href = '/login.html';
         }
 
         // Process CSV with AI

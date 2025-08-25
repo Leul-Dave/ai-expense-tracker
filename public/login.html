@@ -131,6 +131,15 @@
     <div class="login-container">
         <h1>EXPENSE TRACKER</h1>
         
+        <!-- Google OAuth Login -->
+        <a href="/auth/google" class="login-btn" style="display: block; text-decoration: none; text-align: center; margin-bottom: 30px;">
+            🔐 SIGN IN WITH GOOGLE
+        </a>
+        
+        <div style="text-align: center; margin: 30px 0; color: #666666; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">
+            OR
+        </div>
+        
         <form id="loginForm">
             <div class="form-group">
                 <label for="username">USERNAME</label>
@@ -221,6 +230,12 @@
         // Check if already logged in
         if (localStorage.getItem('username')) {
             window.location.href = '/';
+        }
+
+        // Check for OAuth error in URL
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('error') === 'oauth_not_configured') {
+            showError('Google OAuth is not configured. Please use username login or contact administrator.');
         }
     </script>
 </body>

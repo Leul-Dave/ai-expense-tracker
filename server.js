@@ -7,6 +7,9 @@ const fs = require('fs');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const compression = require('compression');
+const passport = require('passport');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
+const session = require('express-session');
 require('dotenv').config();
 
 const app = express();
@@ -39,8 +42,26 @@ app.use(compression());
 // Apply rate limiting to API routes
 app.use('/api/', limiter);
 
+// Session configuration
+app.use(session({
+    secret: process.env.SESSION_SECRET || 'your-secret-key',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
+}));
+
+// Passport configuration
+app.use(passport.initialize());
+app.use(passport.session());
+
 // Middleware
-app.use(cors());
+app.use(cors({
+    origin: true,
+    credentials: true
+}));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static('public'));
 
@@ -52,6 +73,65 @@ const openai = new OpenAI({
 // Initialize SQLite database
 const db = new sqlite3.Database('./expenses_multiuser.db');
 
+// Google OAuth Strategy (only if credentials are provided)
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && 
+    process.env.GOOGLE_CLIENT_ID !== 'your-google-client-id-here') {
+    
+    passport.use(new GoogleStrategy({
+        clientID: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        callbackURL: "/auth/google/callback"
+    }, async (accessToken, refreshToken, profile, done) => {
+    try {
+        // Check if user exists
+        db.get('SELECT * FROM users WHERE google_id = ?', [profile.id], (err, user) => {
+            if (err) {
+                return done(err, null);
+            }
+            
+            if (user) {
+                // User exists, return user
+                return done(null, user);
+            } else {
+                // Create new user
+                const userData = {
+                    google_id: profile.id,
+                    username: profile.displayName || profile.emails[0].value.split('@')[0],
+                    email: profile.emails[0].value,
+                    avatar: profile.photos[0].value
+                };
+                
+                db.run('INSERT INTO users (google_id, username, email, avatar) VALUES (?, ?, ?, ?)', 
+                    [userData.google_id, userData.username, userData.email, userData.avatar], 
+                    function(err) {
+                        if (err) {
+                            return done(err, null);
+                        }
+                        userData.id = this.lastID;
+                        return done(null, userData);
+                    }
+                );
+            }
+        });
+    } catch (error) {
+        return done(error, null);
+    }
+    }));
+} else {
+    console.log('Google OAuth not configured. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env file.');
+}
+
+// Passport serialization
+passport.serializeUser((user, done) => {
+    done(null, user.id);
+});
+
+passport.deserializeUser((id, done) => {
+    db.get('SELECT * FROM users WHERE id = ?', [id], (err, user) => {
+        done(err, user);
+    });
+});
+
 // CSV file for raw inputs
 const csvFilePath = './raw_expenses.csv';
 
@@ -62,10 +142,13 @@ if (!fs.existsSync(csvFilePath)) {
 
 // Create tables if they don't exist
 db.serialize(() => {
-    // Users table (simple username-based)
+    // Users table (updated for Google OAuth)
     db.run(`CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT UNIQUE NOT NULL,
+        google_id TEXT UNIQUE,
+        username TEXT NOT NULL,
+        email TEXT,
+        avatar TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`);
 
@@ -391,7 +474,68 @@ function getOrCreateUser(username) {
 }
 
 // Routes
-// Simple login endpoint
+// Google OAuth routes (only if configured)
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && 
+    process.env.GOOGLE_CLIENT_ID !== 'your-google-client-id-here') {
+    
+    app.get('/auth/google',
+        passport.authenticate('google', { scope: ['profile', 'email'] })
+    );
+
+    app.get('/auth/google/callback',
+        passport.authenticate('google', { failureRedirect: '/login' }),
+        (req, res) => {
+            // Successful authentication, redirect to main app
+            res.redirect('/');
+        }
+    );
+} else {
+    // Fallback routes when Google OAuth is not configured
+    app.get('/auth/google', (req, res) => {
+        res.redirect('/login.html?error=oauth_not_configured');
+    });
+    
+    app.get('/auth/google/callback', (req, res) => {
+        res.redirect('/login.html?error=oauth_not_configured');
+    });
+}
+
+// Check authentication status
+app.get('/api/auth/status', (req, res) => {
+    if (req.isAuthenticated()) {
+        res.json({
+            authenticated: true,
+            user: {
+                id: req.user.id,
+                username: req.user.username,
+                email: req.user.email,
+                avatar: req.user.avatar
+            }
+        });
+    } else {
+        res.json({ authenticated: false });
+    }
+});
+
+// Logout route
+app.post('/api/auth/logout', (req, res) => {
+    req.logout((err) => {
+        if (err) {
+            return res.status(500).json({ error: 'Logout failed' });
+        }
+        res.json({ message: 'Logged out successfully' });
+    });
+});
+
+// Middleware to check authentication
+function requireAuth(req, res, next) {
+    if (req.isAuthenticated()) {
+        return next();
+    }
+    res.status(401).json({ error: 'Authentication required' });
+}
+
+// Simple login endpoint (fallback for non-Google auth)
 app.post('/api/login', async (req, res) => {
     try {
         const { username } = req.body;
@@ -437,24 +581,20 @@ app.get('/api/user/:username', async (req, res) => {
     }
 });
 
-app.post('/api/expenses', async (req, res) => {
+app.post('/api/expenses', requireAuth, async (req, res) => {
     try {
-        const { message, username } = req.body;
+        const { message } = req.body;
         
         if (!message) {
             return res.status(400).json({ error: 'Message is required' });
         }
-        
-        if (!username) {
-            return res.status(400).json({ error: 'Username is required' });
-        }
 
-        // Get or create user
-        const user = await getOrCreateUser(username);
+        // Use authenticated user
+        const user = req.user;
 
         // Save raw input to CSV immediately
-        const timestamp = saveRawInput(message, username);
-        console.log('Raw input saved to CSV:', message, 'for user:', username);
+        const timestamp = saveRawInput(message, user.username);
+        console.log('Raw input saved to CSV:', message, 'for user:', user.username);
 
         // Use manual parsing for immediate response
         const expenseData = parseManually('', message);
@@ -499,18 +639,14 @@ app.post('/api/expenses', async (req, res) => {
     }
 });
 
-app.get('/api/expenses', (req, res) => {
-    const { username } = req.query;
-    
-    if (!username) {
-        return res.status(400).json({ error: 'Username is required' });
-    }
+app.get('/api/expenses', requireAuth, (req, res) => {
+    const user = req.user;
     
     db.all(`
         SELECT * FROM expenses 
-        WHERE username = ?
+        WHERE user_id = ?
         ORDER BY date DESC, created_at DESC
-    `, [username], (err, rows) => {
+    `, [user.id], (err, rows) => {
         if (err) {
             console.error('Database error:', err);
             return res.status(500).json({ error: 'Failed to fetch expenses' });
